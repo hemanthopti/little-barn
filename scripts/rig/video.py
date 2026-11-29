@@ -45,11 +45,14 @@ def main():
     f1 = int(sys.argv[5]) if len(sys.argv) > 5 else 10 ** 6
     tmp = tempfile.mkdtemp()
     subprocess.run([ffmpeg(), '-loglevel', 'error', '-i', src, '-vf', f'fps={FPS}', f'{tmp}/%04d.png'], check=True)
-    files = sorted(os.listdir(tmp))[f0 - 1:f1]
+    allf = sorted(os.listdir(tmp))
+    files = allf[f0 - 1:f1]
     frames = [key(np.array(Image.open(f'{tmp}/{f}').convert('RGB'))) for f in files]
+    if os.environ.get('REVERSE'): frames = frames[::-1]
 
-    # Size and feet position from the first frame (the same pose as the painted picture)
-    a0 = frames[0][..., 3] > 128
+    # Size and feet position from the video's very first frame (the starting pose), so every
+    # piece cut from the same video (turn, walk loop, turn back) has the same size and place
+    a0 = key(np.array(Image.open(f'{tmp}/{allf[0]}').convert('RGB')))[..., 3] > 128
     ys, xs = np.where(a0)
     feet_y, cx, h1 = ys.max(), (xs.min() + xs.max()) / 2, ys.max() - ys.min()
     s = STAND / h1
@@ -63,16 +66,18 @@ def main():
     cw, ch = round((x1 - x0) * s), round((y1 - y0) * s)
     cells = [Image.fromarray(f).crop((x0, y0, x1, y1)).resize((cw, ch), Image.LANCZOS) for f in frames]
 
-    # Blend the last frames into the painted standing picture
-    still = Image.open(f'public/art/{animal}-idle.webp').convert('RGBA')
-    f = STAND / 515                                         # the painted animals stand 515 px tall in 520 px pictures
-    sw, sh = round(still.width * f), round(still.height * f)
-    still = still.resize((sw, sh), Image.LANCZOS)
+    # Blend the last frames into the painted standing picture ('-' = the clip already ends in its start pose)
+    if animal == '-': still = None
+    else: still = Image.open(f'public/art/{animal}-idle.webp').convert('RGBA')
     ax, ay = (cx - x0) * s, (feet_y - y0) * s
-    pic = Image.new('RGBA', (cw, ch)); pic.alpha_composite(still, (round(ax - sw / 2), round(ay - 515 * f)))
-    last = cells[-1]
-    for i in range(1, BLEND + 1):
-        cells.append(Image.blend(last, pic, i / BLEND))
+    if still is not None:
+        f = STAND / 515                                     # the painted animals stand 515 px tall in 520 px pictures
+        sw, sh = round(still.width * f), round(still.height * f)
+        still = still.resize((sw, sh), Image.LANCZOS)
+        pic = Image.new('RGBA', (cw, ch)); pic.alpha_composite(still, (round(ax - sw / 2), round(ay - 515 * f)))
+        last = cells[-1]
+        for i in range(1, BLEND + 1):
+            cells.append(Image.blend(last, pic, i / BLEND))
 
     rows = math.ceil(len(cells) / COLS)
     sheet = Image.new('RGBA', (cw * COLS, ch * rows))

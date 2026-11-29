@@ -4,65 +4,54 @@ import { objs, input } from '../core/input';
 import { state } from '../core/state';
 import { sfx } from '../audio/clips';
 import { speak } from '../audio/speech';
-import { url } from '../art/sprites';
+import { url, loadSheet, sheetReady } from '../art/sprites';
+import { asset } from '../core/assets';
 import { hearts, sparkleAt, confetti, zzz } from './fx';
 
 /**
- * The child, as a cut-out puppet made from painted parts (art/kid/): head, body, two arms, two legs.
- * Parts rotate around their joints every frame, so the arms really wave and clap and the legs walk.
- * All positions below are in "body units": the shirt's top-left corner is (0, 0), feet at (190, 768).
+ * The child, animated from real videos (anim/kid-*.webp sprite sheets made by scripts/rig/video.py).
+ * Standing still she is the first video frame (art/kid/stand), breathing gently; tap = wave, hold = clap,
+ * and on the farm she turns, walks over to an animal and turns back. Wins = the jumping picture.
  */
-type Mode = 'idle' | 'walk' | 'wave' | 'clap' | 'dance' | 'jump' | 'sleep' | 'reach';
-const PARTS = {
-  legL: { w: 197, h: 448, x: 25, y: 320, px: 125, py: 360 },
-  legR: { w: 195, h: 448, x: 160, y: 320, px: 255, py: 360 },
-  armL: { w: 225, h: 358, x: -130, y: 65, px: 35, py: 105 },
-  armR: { w: 221, h: 355, x: 285, y: 65, px: 345, py: 105 },
-  body: { w: 380, h: 398, x: 0, y: 0, px: 190, py: 398 },
-  head: { w: 359, h: 383, x: 10.5, y: -313, px: 190, py: 60 }
-};
-type Part = keyof typeof PARTS;
-const FEET = { x: 190, y: 768 }, TALL = 1081;
-/** Arm and leg puppetry looked stiff on a child; until video clips arrive, only gentle breathing and the jump. */
-const CALM = true;
+type Mode = 'idle' | 'walk' | 'wave' | 'clap' | 'jump' | 'sleep';
+type KClip = { src: string; cols: number; n: number; cw: number; ch: number; fps: number; ax: number; ay: number; stand: number };
+const CLIPS: Record<'wave' | 'clap' | 'turn' | 'turnback' | 'walk', KClip> = {"wave": {"src": "anim/kid-wave.webp", "cols": 8, "n": 84, "cw": 207, "ch": 309, "fps": 15, "ax": 103.3, "ay": 304.6, "stand": 300}, "clap": {"src": "anim/kid-clap.webp", "cols": 8, "n": 108, "cw": 192, "ch": 311, "fps": 15, "ax": 96.0, "ay": 305.7, "stand": 300}, "turn": {"src": "anim/kid-turn.webp", "cols": 8, "n": 26, "cw": 156, "ch": 309, "fps": 15, "ax": 77.8, "ay": 304.0, "stand": 300}, "turnback": {"src": "anim/kid-turnback.webp", "cols": 8, "n": 26, "cw": 156, "ch": 309, "fps": 15, "ax": 77.8, "ay": 304.0, "stand": 300}, "walk": {"src": "anim/kid-walk.webp", "cols": 8, "n": 16, "cw": 173, "ch": 315, "fps": 15, "ax": 86.3, "ay": 304.0, "stand": 300}};
+const STAND = { w: 440, h: 1059 };          // the standing picture; the child fills its full height
+for (const c of Object.values(CLIPS)) loadSheet(c.src);
 
 export const kids: Kid[] = [];
 
 export class Kid {
   g: SVGGElement;
   private root: SVGGElement;
-  private puppet: SVGGElement;
+  private flip: SVGGElement;
+  private still: SVGImageElement;
+  private svg: SVGSVGElement;
   private jumpImg: SVGGElement;
-  private p = {} as Record<Part, SVGGElement>;
-  private s: number;
   mode: Mode = 'idle';
-  private t = 0;
-  private modeT = 0;
-  private armsFront = false;
-  private walk: { x0: number; y0: number; x1: number; y1: number; ms: number; done?: () => void } | null = null;
+  private t = Math.random() * 3000;
+  private clipTick: ((dt: number) => void) | null = null;
+  private walk: { x0: number; y0: number; x1: number; y1: number; ms: number; t: number; done?: () => void } | null = null;
   busy = false;
   bed: SVGGElement | null = null;
 
   constructor(public id: string, public scene: typeof state.scene, public x: number, public y: number, public h: number, layer: Element, opts: { tap?: () => void } = {}) {
-    this.s = h / TALL;
     this.g = el('g', { 'data-id': id, 'data-y': y }, layer) as SVGGElement;
-    this.g.innerHTML = `<ellipse cx="0" cy="-2" rx="${h * .2}" ry="${h * .035}" fill="rgba(70,40,20,.22)"/>`;
+    this.g.innerHTML = `<ellipse cx="0" cy="-2" rx="${h * .2}" ry="${h * .035}" fill="rgba(70,40,20,.22)"/>` +
+      `<rect x="${-h * .3}" y="${-h * 1.02}" width="${h * .6}" height="${h * 1.04}" fill="transparent"/>`;
     this.root = el('g', {}, this.g) as SVGGElement;
-    this.puppet = el('g', {}, this.root) as SVGGElement;
-    // hit area: the whole child
-    el('rect', { x: -150, y: -330, width: 680, height: 1110, fill: 'transparent' }, this.puppet);
-    for (const n of ['legL', 'legR', 'armL', 'armR', 'body', 'head'] as Part[]) {
-      const q = PARTS[n];
-      this.p[n] = el('g', {}, this.puppet) as SVGGElement;
-      this.p[n].innerHTML = `<image href="${url('kid/' + n)}" x="${q.x}" y="${q.y}" width="${q.w}" height="${q.h}" preserveAspectRatio="none"/>`;
-    }
+    this.flip = el('g', {}, this.root) as SVGGElement;
+    const w = h * STAND.w / STAND.h;
+    this.still = el('image', { href: url('kid/stand'), x: (-w / 2).toFixed(1), y: (-h).toFixed(1), width: w.toFixed(1), height: h.toFixed(1), preserveAspectRatio: 'none' }, this.flip) as SVGImageElement;
+    this.svg = el('svg', { style: 'display:none', preserveAspectRatio: 'none', overflow: 'hidden' }, this.flip) as SVGSVGElement;
+    el('image', { preserveAspectRatio: 'none' }, this.svg);
     this.jumpImg = el('g', { style: 'display:none' }, this.root) as SVGGElement;
-    const jh = TALL * 1.02, jw = jh * 884 / 1376;
-    this.jumpImg.innerHTML = `<image href="${url('kid/jump')}" x="${FEET.x - jw / 2}" y="${FEET.y - jh}" width="${jw}" height="${jh}" preserveAspectRatio="none"/>`;
+    const jh = h * 1.02, jw = jh * 884 / 1376;
+    this.jumpImg.innerHTML = `<image href="${url('kid/jump')}" x="${-jw / 2}" y="${-jh}" width="${jw}" height="${jh}" preserveAspectRatio="none"/>`;
     this.place();
     objs[id] = {
       tap: () => { if (opts.tap) opts.tap(); else this.hello(); },
-      hold: { start: () => this.clap(2200, true), end: () => { } }
+      hold: { start: () => this.clap(0, true), end: () => { } }
     };
     kids.push(this);
   }
@@ -72,112 +61,99 @@ export class Kid {
     this.g.dataset.y = String(Math.round(this.y));
   }
 
-  private set(n: Part, deg: number, dx = 0, dy = 0) {
-    const q = PARTS[n];
-    this.p[n].setAttribute('transform', `translate(${dx.toFixed(1)},${dy.toFixed(1)}) rotate(${deg.toFixed(2)} ${q.px} ${q.py})`);
+  /** Show a video clip in place of the standing picture. Loops, or plays once then calls done. */
+  private play(name: keyof typeof CLIPS, loop: boolean, done?: () => void) {
+    const c = CLIPS[name];
+    if (!sheetReady(c.src)) { loadSheet(c.src); this.stopClip(); done?.(); return false; }
+    this.stopClip();
+    const k = this.h / c.stand, im = this.svg.firstElementChild as SVGImageElement;
+    im.setAttribute('href', asset(c.src));
+    im.setAttribute('width', String(c.cw * c.cols)); im.setAttribute('height', String(c.ch * Math.ceil(c.n / c.cols)));
+    const svg = this.svg;
+    svg.setAttribute('x', (-c.ax * k).toFixed(1)); svg.setAttribute('y', (-c.ay * k).toFixed(1));
+    svg.setAttribute('width', (c.cw * k).toFixed(1)); svg.setAttribute('height', (c.ch * k).toFixed(1));
+    const show = (f: number) => svg.setAttribute('viewBox', `${(f % c.cols) * c.cw} ${Math.floor(f / c.cols) * c.ch} ${c.cw} ${c.ch}`);
+    show(0); svg.style.display = ''; this.still.style.display = 'none';
+    let t = 0;
+    const tick = (dt: number) => {
+      t += dt;
+      let f = Math.floor(t * c.fps / 1000);
+      if (f >= c.n) { if (loop) f %= c.n; else { this.stopClip(); done?.(); return; } }
+      show(f);
+    };
+    this.clipTick = tick; tickers.add(tick);
+    return true;
   }
-  private front(on: boolean) {
-    if (on === this.armsFront) return;
-    this.armsFront = on;
-    const order: Part[] = on ? ['legL', 'legR', 'body', 'head', 'armL', 'armR'] : ['legL', 'legR', 'armL', 'armR', 'body', 'head'];
-    order.forEach(n => this.puppet.appendChild(this.p[n]));
+  private stopClip() {
+    if (this.clipTick) tickers.delete(this.clipTick);
+    this.clipTick = null; this.svg.style.display = 'none'; this.still.style.display = '';
   }
-  private setMode(m: Mode) { this.mode = m; this.modeT = 0; }
+  private faceLeft(on: boolean) { this.flip.setAttribute('transform', on ? 'scale(-1,1)' : ''); }
 
-  /** Called every frame. */
+  /** Called every frame: gentle breathing while standing, and moving along while walking. */
   tick(dt: number) {
-    if (this.g.style.display === 'none' || this.mode === 'sleep') return;
-    this.t += dt; this.modeT += dt;
-    const t = this.t / 1000, m = this.modeT / 1000;
-    let lean = 0, bob = 0, sy = 1;
-    let aL = 0, aR = 0, lL = 0, lR = 0, hd = 0;
-    // breathing and a little sway, always
-    sy = 1 + Math.sin(t * 2.4) * .012;
-    if (!CALM) { hd = Math.sin(t * .9) * 3; aL = Math.sin(t * 1.3) * 3; aR = -Math.sin(t * 1.3 + .6) * 3; }
-    switch (this.mode) {
-      case 'walk': {
-        const w = this.walk!, k = Math.min(1, this.modeT / w.ms);
-        this.x = w.x0 + (w.x1 - w.x0) * k; this.y = w.y0 + (w.y1 - w.y0) * k; this.place();
-        const ph = m * Math.PI * 4.2;
-        lL = Math.sin(ph) * 14; lR = -lL; aL = -Math.sin(ph) * 14; aR = aL;
-        bob = -Math.abs(Math.cos(ph)) * 14; lean = Math.sign(w.x1 - w.x0) * 3; hd = Math.sin(ph) * 2;
-        if (k >= 1) { this.walk = null; this.setMode('idle'); w.done?.(); }
-        break;
-      }
-      case 'wave': {
-        const up = Math.min(1, m / .35) * (m > 1.9 ? Math.max(0, 1 - (m - 1.9) / .35) : 1);
-        aR = -128 * up + Math.sin(m * 14) * 16 * up; hd = 6 * up; lean = -2 * up;
-        if (m > 2.3) this.setMode('idle');
-        break;
-      }
-      case 'reach': {                      // reach out to pat an animal
-        const up = Math.min(1, m / .3) * (m > 1.4 ? Math.max(0, 1 - (m - 1.4) / .3) : 1);
-        aR = -55 * up + Math.sin(m * 12) * 8 * up; hd = 8 * up; lean = 4 * up;
-        if (m > 1.75) this.setMode('idle');
-        break;
-      }
-      case 'clap': {
-        this.front(true);
-        const c = Math.abs(Math.sin(m * Math.PI * 3.2));
-        aL = -58 + c * 14; aR = 58 - c * 14; bob = -c * 6; hd = Math.sin(m * 6) * 4;
-        if (m > this.clapFor) { this.front(false); this.setMode('idle'); }
-        break;
-      }
-      case 'dance': {
-        const b = m * Math.PI * 2 * 1.93;   // about 116 beats a minute, like the dance party
-        lean = Math.sin(b / 2) * 7; bob = -Math.abs(Math.sin(b)) * 22;
-        aL = 60 + Math.sin(b / 2) * 70; aR = -60 + Math.sin(b / 2) * 70; hd = Math.sin(b / 2) * 8;
-        lL = Math.max(0, Math.sin(b / 2)) * 10; lR = -Math.max(0, -Math.sin(b / 2)) * 10;
-        break;
-      }
+    if (this.g.style.display === 'none' || this.mode === 'sleep' || this.mode === 'jump') return;
+    this.t += dt;
+    const w = this.walk;
+    if (w && w.ms > 0) {
+      w.t += dt;
+      const k = Math.min(1, w.t / w.ms);
+      this.x = w.x0 + (w.x1 - w.x0) * k; this.y = w.y0 + (w.y1 - w.y0) * k; this.place();
+      if (k >= 1) { w.ms = 0; this.arrive(); }
     }
-    this.set('legL', lL); this.set('legR', lR);
-    this.set('armL', aL); this.set('armR', aR);
-    this.set('body', 0); this.set('head', hd);
-    const s = this.s;
-    this.root.setAttribute('transform',
-      `translate(0,${bob * s}) rotate(${lean} 0 0) scale(${s},${s * sy}) translate(${-FEET.x},${-FEET.y})`);
+    const breathe = this.mode === 'idle' && !this.clipTick ? 1 + Math.sin(this.t / 1000 * 2.4) * .01 : 1;
+    this.root.setAttribute('transform', `scale(1,${breathe.toFixed(4)})`);
   }
-  private clapFor = 2;
 
   // ---------- actions ----------
   hello() {
-    if (this.busy || this.mode === 'sleep') return;
-    if (CALM) { speak('kid-hi'); this.jump(); return; }
-    this.setMode('wave'); sfx('pop');
-    speak('kid-hi');
+    if (this.busy || this.mode !== 'idle') return;
+    speak('kid-hi'); sfx('pop');
     sparkleAt(this.x, this.y - this.h * .9, 5, true);
+    this.mode = 'wave';
+    if (!this.play('wave', false, () => this.mode = 'idle')) { this.mode = 'idle'; this.jump(); }
   }
-  clap(ms = 1800, giggle = false) {
-    if (this.mode === 'sleep' || this.mode === 'jump') return;
-    if (CALM) { if (giggle) this.jump(); return; }
-    this.clapFor = ms / 1000; this.setMode('clap');
+  /** Clap along (the clapping video). ms is ignored: the clip plays through once. */
+  clap(_ms = 0, giggle = false) {
+    if (this.mode !== 'idle') return;
     if (giggle) sfx('yay');
-    for (let i = 0; i < Math.round(ms / 330); i++) setTimeout(() => sfx('pop'), 160 + i * 330);
+    this.mode = 'clap';
+    if (!this.play('clap', false, () => this.mode = 'idle')) { this.mode = 'idle'; if (giggle) this.jump(); }
   }
   /** Big happy jump with arms up (the painted jumping picture). */
   jump() {
-    if (this.mode === 'sleep' || this.mode === 'jump') return;
-    this.setMode('jump'); this.front(false);
-    this.puppet.style.display = 'none'; this.jumpImg.style.display = '';
+    if (this.mode === 'sleep' || this.mode === 'jump' || this.mode === 'walk') return;
+    this.stopClip(); this.mode = 'jump';
+    this.flip.style.display = 'none'; this.jumpImg.style.display = '';
     sfx('boing'); confetti(this.x, this.y - this.h * .8, 18);
     tween(900, t => {
       const hop = Math.sin(Math.PI * Math.min(1, t * 1.15)) * this.h * .28;
-      this.root.setAttribute('transform', `translate(0,${-hop}) scale(${this.s}) translate(${-FEET.x},${-FEET.y})`);
-    }, () => { this.jumpImg.style.display = 'none'; this.puppet.style.display = ''; this.setMode('idle'); });
+      this.root.setAttribute('transform', `translate(0,${-hop})`);
+    }, () => { this.jumpImg.style.display = 'none'; this.flip.style.display = ''; this.mode = 'idle'; });
   }
-  dance(on: boolean) { if (this.mode === 'sleep' || (CALM && on)) { if (CALM && on) this.jump(); return; } this.front(false); this.setMode(on ? 'dance' : 'idle'); }
-  reach() { if (this.mode === 'idle') this.setMode('reach'); }
+  /** Dance party: a happy jump (until a dancing video arrives). */
+  dance(on: boolean) { if (on && this.mode === 'idle') this.jump(); }
+  /** Turn sideways, walk over, turn back to face us. */
   walkTo(x: number, y: number, done?: () => void) {
-    if (this.mode === 'sleep') return;
+    if (this.mode !== 'idle' || !sheetReady(CLIPS.walk.src) || !sheetReady(CLIPS.turn.src)) return;
     const d = Math.hypot(x - this.x, y - this.y);
-    this.walk = { x0: this.x, y0: this.y, x1: x, y1: y, ms: Math.max(400, d / 70 * 1000), done };
-    this.front(false); this.setMode('walk');
+    this.mode = 'walk'; this.faceLeft(x < this.x);
+    const w = { x0: this.x, y0: this.y, x1: x, y1: y, ms: -1, t: 0, done };
+    this.walk = w;
+    this.play('turn', false, () => {
+      if (this.walk !== w) return;
+      w.ms = Math.max(600, d / 85 * 1000);
+      this.play('walk', true);
+    });
   }
-  /** Bedtime: the child is shown tucked up in bed (the bed picture), breathing softly with Zzz. */
+  private arrive() {
+    const w = this.walk!;
+    this.play('turnback', false, () => { this.faceLeft(false); this.walk = null; this.mode = 'idle'; w.done?.(); });
+  }
+  /** Bedtime: the child is shown tucked up in bed (the bed picture), with Zzz. */
   sleep(on: boolean) {
     if (!this.bed) return;
-    if (on) { this.walk = null; this.mode = 'sleep'; this.root.style.display = 'none'; this.bed.style.display = ''; }
+    if (on) { this.stopClip(); this.faceLeft(false); this.walk = null; this.mode = 'sleep'; this.root.style.display = 'none'; this.bed.style.display = ''; }
     else if (this.mode === 'sleep') { this.mode = 'idle'; this.root.style.display = ''; this.bed.style.display = 'none'; }
   }
 }
@@ -210,18 +186,15 @@ export function farmKid(layer: Element, animals: { x: number; y: number; h: numb
   addBed(k, layer, 250, -10, 20);
   let next = Date.now() + 8000;
   setInterval(() => {
-    if (CALM || !state.started || state.asleep || state.scene !== 'farm' || k.mode !== 'idle' || Date.now() < next) return;
+    if (!state.started || state.asleep || state.scene !== 'farm' || k.mode !== 'idle' || Date.now() < next) return;
     next = Date.now() + rnd(9000, 16000);
     if (Date.now() - input.lastTouch > 40000) return;     // nobody playing: stay put
     const a = animals.filter(a => a.free())[Math.floor(Math.random() * animals.length)] || animals[0];
     if (!a) return;
     const side = a.x > k.x ? -1 : 1;
     let tx = clamp(a.x + side * a.h * .55, 120, 1380), ty = clamp(a.y + 4, 720, 880);
-    if (inPond(tx, ty)) { tx = k.x; ty = k.y; }
-    k.walkTo(tx, ty, () => {
-      k.reach();
-      setTimeout(() => { a.bounce(); hearts(a.x, a.y - a.h * .8, 3); }, 500);
-    });
+    for (let i = 0; i <= 10; i++) if (inPond(k.x + (tx - k.x) * i / 10, k.y + (ty - k.y) * i / 10)) return;   // never walk through the pond
+    k.walkTo(tx, ty, () => { a.bounce(); hearts(a.x, a.y - a.h * .8, 3); sfx('pop'); });
   }, 1000);
   return k;
 }
@@ -230,4 +203,4 @@ const here = () => kids.filter(k => k.scene === state.scene);
 export function cheer() { for (const k of here()) if (k.mode !== 'sleep') k.jump(); }
 export function clapAll(ms = 1500) { for (const k of here()) if (k.mode === 'idle') k.clap(ms); }
 export function danceAll(on: boolean) { for (const k of here()) k.dance(on); }
-void easeOut;
+void easeOut; void rnd;

@@ -9,7 +9,7 @@ export const SIZE: Record<string, [number, number]> = {
   'flower-3': [126, 162], hay: [250, 184], 'loft-shutter': [124, 142], moon: [184, 193], pond: [422, 141],
   sun: [168, 160], tree: [318, 356], 'learn-thumb': [300, 200], 'farm-thumb': [480, 260], 'music-thumb': [300, 200],
   'm/stage': [1672, 941],
-  'kid/head': [359, 383], 'kid/body': [380, 398], 'kid/armL': [225, 358], 'kid/armR': [221, 355], 'kid/legL': [197, 448], 'kid/legR': [195, 448], 'kid/jump': [884, 1376], 'kid/bed': [1384, 1011], 'm/drum': [446, 393], 'm/xylophone': [534, 274], 'm/tambourine': [455, 368], 'm/maracas': [445, 432], 'm/disco': [352, 471], 'm/piano': [503, 411],
+  'kid/jump': [884, 1376], 'kid/bed': [1384, 1011], 'kid/stand': [440, 1059], 'm/drum': [446, 393], 'm/xylophone': [534, 274], 'm/tambourine': [455, 368], 'm/maracas': [445, 432], 'm/disco': [352, 471], 'm/piano': [503, 411],
   'cow-idle': [556, 520], 'cow-happy': [525, 489], 'cow-sleep': [613, 383],
   'duck-idle': [374, 520], 'duck-happy': [447, 475], 'duck-sleep': [459, 368],
   'frog-idle': [454, 505], 'frog-happy': [573, 520], 'frog-sleep': [534, 386],
