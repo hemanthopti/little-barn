@@ -6,6 +6,7 @@ import { speak } from '../audio/speech';
 import { Animal } from './animal';
 import { sparkleAt, confetti } from './fx';
 import { startHide, hideActive } from './hideseek';
+import { cheer } from './kid';
 
 /**
  * "Where is the …?" A gentle question every minute or so while the child is playing.
@@ -37,6 +38,7 @@ function ask() {
 }
 
 function found() {
+  cheer();
   const p = where(active!.k);
   active = null; nextAt = Date.now() + rnd(...GAP_MS);
   if (p) confetti(p.x, p.y - 20);

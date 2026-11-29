@@ -31,6 +31,8 @@ import { initKitchen } from './scene/kitchen';
 import { initScenes } from './scene/scenes';
 import { initLearn } from './scene/learn';
 import { initMusicRoom } from './scene/musicroom';
+import { initKids, farmKid } from './scene/kid';
+import { yard } from './scene/yard';
 import { initHideSeek } from './scene/hideseek';
 import { initCowCare } from './scene/cowcare';
 
@@ -43,6 +45,8 @@ initYard();
 initSky();
 initFireflies();
 initLife();
+initKids();
+farmKid($('lActors'), yard);
 initFence();
 initFindIt();
 initHideSeek();

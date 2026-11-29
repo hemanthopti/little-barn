@@ -9,6 +9,7 @@ import { TUNE } from '../audio/music';
 import { Animal } from './animal';
 import { Kind } from '../art/animals';
 import { sparkleAt } from './fx';
+import { Kid, danceAll, clapAll } from './kid';
 
 /**
  * Music room. A big drum, a rainbow xylophone (tap or slide), a tambourine, maracas,
@@ -58,6 +59,7 @@ function flash(x: number, y: number, w: number, h: number, colour = '#fff') {
   tween(380, t => r.setAttribute('opacity', String(.6 * (1 - t))), () => r.remove());
 }
 function hitDrum() {
+  if (!dancing && Math.random() < .35) clapAll(1000);
   AC(); drum();
   squash($('m-drum'), DRUM.x, DRUM.y, .08);
   const b = box(DRUM, 'drum');
@@ -75,6 +77,7 @@ function xyIndex(p: Pt) {
   return best;
 }
 function playBar(i: number) {
+  if (!dancing && Math.random() < .35) clapAll(1000);
   AC(); xylo(XY_NOTES[i]);
   const b = box(XYL, 'xylophone'), x = b.x0 + BAR_X[i] * b.w, bw = b.w * .085;
   flash(x - bw / 2, b.y0 + BAR_Y[0] * b.h, bw, (BAR_Y[1] - BAR_Y[0]) * b.h);
@@ -85,6 +88,7 @@ function keyIndex(p: Pt) {
   return Math.max(0, Math.min(6, Math.floor(f * 7)));
 }
 function playKey(i: number) {
+  if (!dancing && Math.random() < .35) clapAll(1000);
   AC(); piano(PIANO_NOTES[i]);
   const b = box(PIANO, 'piano'), kw = (KEYS[1] - KEYS[0]) * b.w / 7, x = b.x0 + KEYS[0] * b.w + i * kw;
   flash(x + 2, b.y0 + KEY_Y[0] * b.h, kw - 4, (KEY_Y[1] - KEY_Y[0]) * b.h, COLORS[i]);
@@ -102,7 +106,7 @@ const BPM = 116, BEAT = 60 / BPM;
 function dance() {
   if (dancing) return;
   dancing = true; AC();
-  speak('dance');
+  speak('dance'); danceAll(true);
   const lights = layer('mLights'), spots: SVGEllipseElement[] = [];
   for (let i = 0; i < 6; i++) spots.push(el('ellipse', { rx: 120, ry: 60, fill: COLORS[i + 1], opacity: .75, filter: 'url(#mBlur)', style: 'mix-blend-mode:screen' }, lights) as SVGEllipseElement);
   let t0 = 0;
@@ -140,7 +144,7 @@ function dance() {
   let ended = false;
   const end = () => {
     if (ended) return;
-    ended = true; dancing = false; tickers.delete(sweep);
+    ended = true; dancing = false; tickers.delete(sweep); danceAll(false);
     lights.innerHTML = ''; $('m-disco').removeAttribute('transform');
     sparkleAt(BALL.x, BALL.top + 90, 10, true);
   };
@@ -181,6 +185,7 @@ export function initMusicRoom() {
     return a;
   });
   singers[0].setFacing(1); singers[1].setFacing(1);
+  new Kid('m-kid', 'music', 1232, 606, 178, mid);
 
   // Drum, xylophone and toy piano on the floor
   const dr = el('g', { 'data-id': 'm-drum', id: 'm-drum' }, front) as SVGGElement;

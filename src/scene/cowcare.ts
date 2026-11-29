@@ -8,6 +8,7 @@ import { jingle } from '../audio/synth';
 import { url, fit, img } from '../art/sprites';
 import { Animal } from './animal';
 import { hearts, sparkleAt, confetti, zzz } from './fx';
+import { Kid, cheer, clapAll } from './kid';
 
 /**
  * Cow Care: look after a cow. Six tools along the bottom (cuddle, brush, shower, food, milk, sleep);
@@ -120,7 +121,7 @@ function fulfilled(n: Need) {
   need = null; hideBubble();
   nextNeedAt = Date.now() + rnd(12000, 20000);
   later(n === 'sleepy' ? 400 : 1200, () => {
-    confetti(CX, FACE.y - 60, 40); sfx('yay');
+    confetti(CX, FACE.y - 60, 40); sfx('yay'); cheer();
     if (!sleeping && !busy) { busy = true; cow.bounce(); later(1600, settle); }
     later(700, () => speak('cc-thanks'));
   });
@@ -179,6 +180,7 @@ function act(t: Tool, at?: Pt) {
   if (sleeping && t !== 'sleep') { wakeUp(); return; }
   if (busy && t !== 'brush') return;                  // let the current reaction finish
   input.lastTouch = Date.now();
+  if (Math.random() < .4) setTimeout(() => clapAll(1100), 600);
   ({ pet, brush, wash, food, milk, sleep: () => (sleeping ? wakeUp() : goToSleep()) } as Record<Tool, (p?: Pt) => void>)[t](at);
 }
 
@@ -370,6 +372,7 @@ export function initCowCare() {
   $('rooms').before(svg);
   fx = layer('ccFx');
 
+  new Kid('cc-kid', 'cowcare', 395, 762, 285, layer('ccCowLayer'));
   cow = new Animal('cow', 'cc-cow', CX, CY, CH, layer('ccCowLayer'), false, false);
   // A bell on a red collar under her chin
   const bell = el('g', { id: 'ccBell', 'data-id': 'cc-bell' }, cow.g) as SVGGElement;

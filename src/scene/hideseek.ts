@@ -9,6 +9,7 @@ import { VOICE, Kind } from '../art/animals';
 import { Animal } from './animal';
 import { yard } from './yard';
 import { confetti, sparkleAt, leaves } from './fx';
+import { cheer } from './kid';
 
 /**
  * Hide and seek. An animal says "Find me!", runs to a hiding place (behind the hay, a bush or the barn)
@@ -111,6 +112,7 @@ function found() {
     const h = a.head();
     confetti(h.x, h.y - 20); sparkleAt(h.x, h.y - 30, 9, true);
     setTimeout(() => sfx('yay'), 200);
+    setTimeout(cheer, 500);
     setTimeout(() => speak('peekaboo'), 900);
     game = null;
   });
