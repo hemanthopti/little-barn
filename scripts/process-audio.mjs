@@ -26,10 +26,14 @@ const files = dir => existsSync(dir) ? readdirSync(dir).filter(f => AUDIO.has(ex
 const manifest = { sfx: {}, words: {} };
 let ok = 0, failed = 0;
 
+// The child's lines (kid-*) are raised in pitch, with the voice shape shifted too, so they sound like a little child
+const CHILD = 'rubberband=pitch=1.38:tempo=1.04:formant=shifted,';
+
 function convert(src, rel) {
   const dst = join(OUT, rel);
   mkdirSync(join(dst, '..'), { recursive: true });
-  const r = spawnSync(ffmpeg, ['-y', '-loglevel', 'error', '-i', src, '-af', FILTER, '-ac', '1', '-ar', '44100', '-b:a', '96k', dst]);
+  const af = (basename(rel).startsWith('kid-') ? CHILD : '') + FILTER;
+  const r = spawnSync(ffmpeg, ['-y', '-loglevel', 'error', '-i', src, '-af', af, '-ac', '1', '-ar', '44100', '-b:a', '96k', dst]);
   if (r.status === 0) { ok++; return true; }
   failed++; console.error(`  ✗ ${src}: ${r.stderr.toString().trim().split('\n').pop()}`); return false;
 }

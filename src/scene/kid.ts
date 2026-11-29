@@ -1,4 +1,4 @@
-import { el, rnd, clamp, easeOut, inPond } from '../core/util';
+import { el, rnd, clamp, easeOut, POND } from '../core/util';
 import { tween, tickers } from '../core/engine';
 import { objs, input } from '../core/input';
 import { state } from '../core/state';
@@ -113,6 +113,12 @@ export class Kid {
     this.mode = 'wave';
     if (!this.play('wave', false, () => this.mode = 'idle')) { this.mode = 'idle'; this.jump(); }
   }
+  /** A wave of her own, without the hello voice. */
+  wave() {
+    if (this.mode !== 'idle') return;
+    this.mode = 'wave';
+    if (!this.play('wave', false, () => this.mode = 'idle')) this.mode = 'idle';
+  }
   /** Clap along (the clapping video). ms is ignored: the clip plays through once. */
   clap(_ms = 0, giggle = false) {
     if (this.mode !== 'idle') return;
@@ -180,27 +186,45 @@ export function addBed(k: Kid, layer: Element, w: number, dx = 0, dy = 0) {
   return k.bed;
 }
 
-/** On the farm: says hello, wanders over to pat the animals, cheers when a game is won. */
+/** On the farm: strolls about every few seconds, walks over to pat the animals, cheers when a game is won. */
 export function farmKid(layer: Element, animals: { x: number; y: number; h: number; bounce: (spin?: boolean) => void; free: () => boolean }[]) {
-  const k = new Kid('kid', 'farm', 600, 770, 205, layer);
+  const k = new Kid('kid', 'farm', 470, 790, 205, layer);
   addBed(k, layer, 250, -10, 20);
-  let next = Date.now() + 8000;
+  const wet = (x: number, y: number) => ((x - POND.cx) / (POND.rx * 1.12)) ** 2 + ((y - POND.cy) / (POND.ry * 1.4)) ** 2 < 1;   // pond plus a dry margin
+  const clear = (tx: number, ty: number) => { for (let i = 0; i <= 16; i++) if (wet(k.x + (tx - k.x) * i / 16, k.y + (ty - k.y) * i / 16)) return false; return true; };
+  let next = Date.now() + 4000;
   setInterval(() => {
     if (!state.started || state.asleep || state.scene !== 'farm' || k.mode !== 'idle' || Date.now() < next) return;
-    next = Date.now() + rnd(9000, 16000);
-    if (Date.now() - input.lastTouch > 40000) return;     // nobody playing: stay put
-    const a = animals.filter(a => a.free())[Math.floor(Math.random() * animals.length)] || animals[0];
-    if (!a) return;
-    const side = a.x > k.x ? -1 : 1;
-    let tx = clamp(a.x + side * a.h * .55, 120, 1380), ty = clamp(a.y + 4, 720, 880);
-    for (let i = 0; i <= 10; i++) if (inPond(k.x + (tx - k.x) * i / 10, k.y + (ty - k.y) * i / 10)) return;   // never walk through the pond
-    k.walkTo(tx, ty, () => { a.bounce(); hearts(a.x, a.y - a.h * .8, 3); sfx('pop'); });
-  }, 1000);
+    next = Date.now() + rnd(4000, 8000);
+    if (Date.now() - input.lastTouch > 90000) return;     // nobody playing for a while: stay put
+    // Mostly go and pat an animal she can reach; otherwise stroll somewhere on the grass and wave
+    const spots = animals.filter(a => a.free()).map(a => {
+      const side = a.x > k.x ? -1 : 1;
+      return { a, x: clamp(a.x + side * a.h * .55, 120, 1380), y: clamp(a.y + 4, 730, 870) };
+    }).filter(s => Math.abs(s.x - k.x) > 60 && clear(s.x, s.y));
+    if (spots.length && Math.random() < .75) {
+      const s = spots[Math.floor(Math.random() * spots.length)];
+      k.walkTo(s.x, s.y, () => { speak('kid-pat'); s.a.bounce(); hearts(s.a.x, s.a.y - s.a.h * .8, 3); k.wave(); });
+      return;
+    }
+    for (let i = 0; i < 8; i++) {
+      const x = rnd(160, 1400), y = rnd(740, 860);
+      if (Math.abs(x - k.x) > 150 && clear(x, y)) { k.walkTo(x, y, () => { if (Math.random() < .5) k.wave(); }); return; }
+    }
+  }, 500);
   return k;
 }
 
+/** In the other rooms she stays in her place but keeps busy: a wave or a clap every so often. */
+export function busyKids() {
+  setInterval(() => {
+    if (!state.started || state.asleep || Date.now() - input.lastTouch > 90000) return;
+    for (const k of here()) if (k.scene !== 'farm' && k.mode === 'idle' && Math.random() < .5) Math.random() < .5 ? k.wave() : k.clap();
+  }, 7000);
+}
+
 const here = () => kids.filter(k => k.scene === state.scene);
-export function cheer() { for (const k of here()) if (k.mode !== 'sleep') k.jump(); }
+export function cheer() { let said = false; for (const k of here()) if (k.mode !== 'sleep' && k.mode !== 'walk') { if (!said) { speak('kid-yay'); said = true; } k.jump(); } }
 export function clapAll(ms = 1500) { for (const k of here()) if (k.mode === 'idle') k.clap(ms); }
 export function danceAll(on: boolean) { for (const k of here()) k.dance(on); }
 void easeOut; void rnd;

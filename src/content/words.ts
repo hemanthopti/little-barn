@@ -75,6 +75,8 @@ for (const [k, en, hi, kn] of MORE) {
 }
 if (!WORDS.tree) WORDS.tree = { en: 'Tree!', hi: 'पेड़', kn: 'ಮರ' };
 WORDS['kid-hi'] = { en: "Hi! Let's play!", hi: 'हाय! चलो खेलें!', kn: 'ಹಾಯ್! ಆಟ ಆಡೋಣ!' };
+WORDS['kid-yay'] = { en: 'Yaaay!', hi: 'याऽय!', kn: 'ಯಾಯ್!' };
+WORDS['kid-pat'] = { en: 'Aww, so soft!', hi: 'आहा, कितना नरम!', kn: 'ಆಹಾ, ಎಷ್ಟು ಮೃದು!' };
 // Cow Care
 WORDS['cc-tickle'] = { en: 'Hee hee, that tickles!', hi: 'ही ही, गुदगुदी हो रही है!', kn: 'ಹಿ ಹಿ, ಕಚಗುಳಿ ಆಗುತ್ತಿದೆ!' };
 WORDS['cc-hungry'] = { en: "I'm hungry!", hi: 'मुझे भूख लगी है!', kn: 'ನನಗೆ ಹಸಿವಾಗಿದೆ!' };
@@ -104,7 +106,7 @@ WORDS.found = { en: 'Yay! You found it!', hi: 'शाबाश! मिल गय
 export const RECORD_ORDER = [...new Set(['cow', 'pig', 'sheep', 'hen', 'duck', 'puppy', 'kitten', 'frog', 'parrot', 'yummy', 'peekaboo', 'hide',
   'apple', 'sun', 'moon', 'rain', 'flower', 'butterfly', 'water', 'balloon', 'rainbow', 'barn', 'morning', 'night', 'sleep',
   'kitchen', 'farm', 'banana', 'carrot', 'milk', 'cheese', 'watermelon', 'grapes', 'broccoli', 'tomato', 'orange',
-  'toast', 'cookie', 'soup', 'learn', 'music', 'dance', 'kid-hi', 'cc-tickle', 'cc-hungry', 'cc-dirty', 'cc-sleepy', 'cc-cuddle', 'cc-milk', 'cc-thanks', 'cc-wake', 'cc-night', 'cc-splash', 'cc-brush', 'tree', 'bread', 'kettle', 'toaster', 'clock', 'spoon', 'bowl', 'plate', 'table', 'pot', 'fridge', 'oven', 'bird', 'soupready', 'clean', 'cuckoo', 'hot',
+  'toast', 'cookie', 'soup', 'learn', 'music', 'dance', 'kid-hi', 'kid-yay', 'kid-pat', 'cc-tickle', 'cc-hungry', 'cc-dirty', 'cc-sleepy', 'cc-cuddle', 'cc-milk', 'cc-thanks', 'cc-wake', 'cc-night', 'cc-splash', 'cc-brush', 'tree', 'bread', 'kettle', 'toaster', 'clock', 'spoon', 'bowl', 'plate', 'table', 'pot', 'fridge', 'oven', 'bird', 'soupready', 'clean', 'cuckoo', 'hot',
   'found', ...FIND_KEYS.map(k => 'where-' + k)])];
 
 export const LANGS: { id: Lang; label: string; name: string; tag: string }[] = [
