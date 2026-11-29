@@ -23,6 +23,8 @@ const PARTS = {
 };
 type Part = keyof typeof PARTS;
 const FEET = { x: 190, y: 768 }, TALL = 1081;
+/** Arm and leg puppetry looked stiff on a child; until video clips arrive, only gentle breathing and the jump. */
+const CALM = true;
 
 export const kids: Kid[] = [];
 
@@ -90,7 +92,8 @@ export class Kid {
     let lean = 0, bob = 0, sy = 1;
     let aL = 0, aR = 0, lL = 0, lR = 0, hd = 0;
     // breathing and a little sway, always
-    sy = 1 + Math.sin(t * 2.4) * .012; hd = Math.sin(t * .9) * 3; aL = Math.sin(t * 1.3) * 3; aR = -Math.sin(t * 1.3 + .6) * 3;
+    sy = 1 + Math.sin(t * 2.4) * .012;
+    if (!CALM) { hd = Math.sin(t * .9) * 3; aL = Math.sin(t * 1.3) * 3; aR = -Math.sin(t * 1.3 + .6) * 3; }
     switch (this.mode) {
       case 'walk': {
         const w = this.walk!, k = Math.min(1, this.modeT / w.ms);
@@ -140,12 +143,14 @@ export class Kid {
   // ---------- actions ----------
   hello() {
     if (this.busy || this.mode === 'sleep') return;
+    if (CALM) { speak('kid-hi'); this.jump(); return; }
     this.setMode('wave'); sfx('pop');
     speak('kid-hi');
     sparkleAt(this.x, this.y - this.h * .9, 5, true);
   }
   clap(ms = 1800, giggle = false) {
     if (this.mode === 'sleep' || this.mode === 'jump') return;
+    if (CALM) { if (giggle) this.jump(); return; }
     this.clapFor = ms / 1000; this.setMode('clap');
     if (giggle) sfx('yay');
     for (let i = 0; i < Math.round(ms / 330); i++) setTimeout(() => sfx('pop'), 160 + i * 330);
@@ -161,7 +166,7 @@ export class Kid {
       this.root.setAttribute('transform', `translate(0,${-hop}) scale(${this.s}) translate(${-FEET.x},${-FEET.y})`);
     }, () => { this.jumpImg.style.display = 'none'; this.puppet.style.display = ''; this.setMode('idle'); });
   }
-  dance(on: boolean) { if (this.mode === 'sleep') return; this.front(false); this.setMode(on ? 'dance' : 'idle'); }
+  dance(on: boolean) { if (this.mode === 'sleep' || (CALM && on)) { if (CALM && on) this.jump(); return; } this.front(false); this.setMode(on ? 'dance' : 'idle'); }
   reach() { if (this.mode === 'idle') this.setMode('reach'); }
   walkTo(x: number, y: number, done?: () => void) {
     if (this.mode === 'sleep') return;
@@ -205,7 +210,7 @@ export function farmKid(layer: Element, animals: { x: number; y: number; h: numb
   addBed(k, layer, 250, -10, 20);
   let next = Date.now() + 8000;
   setInterval(() => {
-    if (!state.started || state.asleep || state.scene !== 'farm' || k.mode !== 'idle' || Date.now() < next) return;
+    if (CALM || !state.started || state.asleep || state.scene !== 'farm' || k.mode !== 'idle' || Date.now() < next) return;
     next = Date.now() + rnd(9000, 16000);
     if (Date.now() - input.lastTouch > 40000) return;     // nobody playing: stay put
     const a = animals.filter(a => a.free())[Math.floor(Math.random() * animals.length)] || animals[0];
